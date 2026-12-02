@@ -868,9 +868,7 @@ exceptions:
     reference: "https://github.com/opendatahub-io/opendatahub-operator/blob/main/internal/controller/modules/mcplifecycleoperator/handler.go"
 
   # --- rhoai-mcp ---
-  # rhoai-mcp is an MCP server (AI agent tool layer), not a Kubernetes operator.
-  # It never deploys images — all image references are mock data, fallback
-  # defaults for display, or documentation examples.
+  # Exceptions cover MCP fixture and fallback references and the separate evaluation harness.
 
   # Mock cluster state — synthetic K8s resources for --mock-cluster mode (testing/demos)
   - rules:
@@ -928,6 +926,14 @@ exceptions:
     images:
       - "registry.access.redhat.com/ubi9/ubi*"
     reason: "Image reference inside a suggested 'oc run' command printed as guidance text — never executed by the MCP server"
+
+  - rules:
+      - image-manifest-complete
+      - no-image-tags
+    repo: opendatahub-io/rhoai-mcp
+    paths:
+      - "evals/**"
+    reason: "Evaluation harness and EvalHub demo files ship outside the MCP server image."
 
   # --- trainer-operator ---
   - rules:
