@@ -1195,8 +1195,6 @@ class TestApplyExceptions:
         [
             ("odh/python-gates.toml", "e2e/python/test_api.py::test_crud", "info"),
             ("odh/python-gates.toml", "quay.io/openshell/runtime:latest", "blocker"),
-            ("tasks/test.toml", "deploy/helm/openshell/ci/values-supervisor.yaml:deploy", "info"),
-            ("tasks/test.toml", "openshell/e2e-python:dev", "blocker"),
         ],
     )
     def test_openshell_semantic_test_identifier_exceptions_remain_image_constrained(
@@ -1207,11 +1205,40 @@ class TestApplyExceptions:
             exc
             for exc in load_exceptions(config_path)
             if exc.get("repo") == "openshell"
-            and exc.get("paths") in (["odh/python-gates.toml"], ["tasks/test.toml"])
-            and exc.get("images")
-            in (["e2e/python/*.py::*"], ["deploy/helm/openshell/ci/values-*.yaml:deploy"])
+            and exc.get("paths") == ["odh/python-gates.toml"]
+            and exc.get("images") == ["e2e/python/*.py::*"]
         ]
-        assert len(exceptions) == 2
+        assert len(exceptions) == 1
+
+        results = [
+            RuleResult("no-image-tags", False, [Finding("blocker", path, 1, image, "tagged")])
+        ]
+
+        apply_exceptions(results, exceptions, "opendatahub-io/openshell")
+
+        assert results[0].findings[0].severity == expected_severity
+
+    @pytest.mark.parametrize(
+        ("path", "image", "expected_severity"),
+        [
+            ("tasks/test.toml", ".agents/agents/labeler/bin:tasks", "info"),
+            ("tasks/test.toml", "openshell/e2e-python:dev", "info"),
+            ("tasks/test.toml", "quay.io/org/app:v1", "info"),
+            ("deploy/helm/openshell/values.yaml", "quay.io/org/app:v1", "blocker"),
+        ],
+    )
+    def test_openshell_test_toml_is_excepted_as_non_production(
+        self, path, image, expected_severity
+    ):
+        config_path = Path(__file__).parents[1] / "config" / "config.yaml"
+        exceptions = [
+            exc
+            for exc in load_exceptions(config_path)
+            if exc.get("repo") == "openshell"
+            and exc.get("paths") == ["tasks/test.toml"]
+            and not exc.get("images")
+        ]
+        assert len(exceptions) == 1
 
         results = [
             RuleResult("no-image-tags", False, [Finding("blocker", path, 1, image, "tagged")])
