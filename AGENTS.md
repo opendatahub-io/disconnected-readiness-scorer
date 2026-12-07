@@ -130,6 +130,9 @@ When modifying a function, verify it has test coverage before declaring the chan
 
 ## Key Design Decisions
 
+- `.github/config/repositories.yaml` is the allowlist for PR automation. The
+  `create-drs-prs.yml` workflow currently requires manual dispatch and defaults
+  to a dry run; adding a repository does not immediately create its workflow PR.
 - The `image_manifest_complete` rule detects the image management pattern (env var vs static CSV) automatically rather than requiring config. Threshold: 5+ `RELATED_IMAGE_*` occurrences in Go source → env var pattern.
 - `operator_manifest.py` shells out to `git clone --depth 1` (list form, no shell) to fetch the operator source. When no `--operator-path` is given, the orchestrator uses `tempfile.TemporaryDirectory()` for automatic cleanup. The repo URL is hardcoded to the upstream operator; it is never user-supplied.
 - Optional `yaml` import: rules that parse YAML skip their checks if PyYAML is not installed.

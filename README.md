@@ -273,6 +273,11 @@ During a normal scan, the report also includes an **Unused Exceptions** section 
 
 The primary use case for this tool is running it against Pull Requests in RHOAI component repositories, catching disconnected-breaking changes **before they merge** rather than weeks later during manual testing.
 
+To onboard a component through the PR automation, add its `org/repo` to
+`.github/config/repositories.yaml`. The `create-drs-prs.yml` workflow is
+currently run manually and defaults to a dry run; registration alone does not
+create a PR in the component repository.
+
 ### GitHub Actions (recommended)
 
 Use the reusable workflow for consistent integration across repositories:
