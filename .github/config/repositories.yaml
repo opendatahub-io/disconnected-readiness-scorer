@@ -52,7 +52,8 @@ included_repositories:
   - opendatahub-io/kale
   - opendatahub-io/workbenches-operator
   - opendatahub-io/ai-gateway-controller
-  - opendatahub-io/ai-metering-service
+  - repo: opendatahub-io/ai-metering-service
+    target-branch: v2
   - opendatahub-io/workbenches
   - opendatahub-io/odh-ide-extensions
   - opendatahub-io/elyra

@@ -31,7 +31,7 @@ jobs:
       - name: Run tests with coverage
         run: |
           if [ -d tests ]; then
-            uv run python -m pytest tests/ -v --cov=. --cov-report=xml --cov-report=term --junitxml=junit.xml
+            uv run --with PyGithub==2.1.1 --with ruamel.yaml==0.18.6 python -m pytest tests/ -v --cov=. --cov-report=xml --cov-report=term --junitxml=junit.xml
           else
             echo "No tests directory found, skipping"
           fi

@@ -103,6 +103,7 @@ class PRCreator:
         dry_run: bool = False,
         trigger_reason: str = "manual",
         repo_overrides: dict | None = None,
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Create or update a PR in a repository for disconnected readiness workflow."""
 
@@ -113,7 +114,7 @@ class PRCreator:
             existing_content = None
 
             def _detect_workflow():
-                return detect_workflow_path(repo)
+                return detect_workflow_path(repo, ref=target_branch)
 
             existing_path, existing_file = retry_github_operation(_detect_workflow)
             if existing_file:
@@ -130,9 +131,12 @@ class PRCreator:
                     dry_run,
                     trigger_reason,
                     repo_overrides,
+                    target_branch,
                 )
             # No existing workflow - create new one
-            return self._create_new_workflow(repo, branch_name_suffix, dry_run, repo_overrides)
+            return self._create_new_workflow(
+                repo, branch_name_suffix, dry_run, repo_overrides, target_branch
+            )
 
         except Exception as e:
             return PRCreationResult(success=False, action="error", reason=str(e))
@@ -147,16 +151,23 @@ class PRCreator:
         dry_run: bool,
         trigger_reason: str = "manual",
         repo_overrides: dict | None = None,
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Handle updates to existing workflow while preserving team customizations."""
 
         # Generate latest template for comparison
-        template_content = self.template_renderer.render_workflow_template()
+        template_content = self.template_renderer.render_workflow_template(
+            target_branch=target_branch
+        )
 
         # Use simple approach: only touch 'with' section, preserve everything else
         try:
             updated_content, update_workflow_result = self.workflow_manager.update_workflow_safe(
-                existing_content, template_content, trigger_reason, repo_overrides
+                existing_content,
+                template_content,
+                trigger_reason,
+                repo_overrides,
+                target_branch,
             )
         except Exception as e:
             return PRCreationResult(
@@ -211,15 +222,23 @@ class PRCreator:
             branch_name_suffix,
             current_ref,
             template_ref,
+            target_branch,
         )
 
     def _create_new_workflow(
-        self, repo, branch_name_suffix: str, dry_run: bool, repo_overrides: dict | None = None
+        self,
+        repo,
+        branch_name_suffix: str,
+        dry_run: bool,
+        repo_overrides: dict | None = None,
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Create a new workflow from template."""
 
         # Generate workflow content from template, applying per-repo overrides
-        workflow_content = self.template_renderer.render_workflow_template(repo_overrides)
+        workflow_content = self.template_renderer.render_workflow_template(
+            repo_overrides, target_branch
+        )
 
         if dry_run:
             return PRCreationResult(
@@ -235,6 +254,7 @@ class PRCreator:
             "Add disconnected readiness workflow",
             self._generate_new_workflow_pr_body(),
             branch_name_suffix,
+            target_branch,
         )
 
     def _create_enhancement_pr(
@@ -247,6 +267,7 @@ class PRCreator:
         branch_name_suffix: str,
         current_ref: str = "",
         template_ref: str = "",
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Create PR for workflow enhancements."""
 
@@ -261,15 +282,22 @@ class PRCreator:
             pr_title,
             pr_body,
             branch_name_suffix,
+            target_branch,
         )
 
     def _create_workflow_pr(
-        self, repo, workflow_content: str, pr_title: str, pr_body: str, branch_name_suffix: str
+        self,
+        repo,
+        workflow_content: str,
+        pr_title: str,
+        pr_body: str,
+        branch_name_suffix: str,
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Create a new workflow file and PR."""
 
         try:
-            default_branch = repo.default_branch
+            base_branch = target_branch or repo.default_branch
 
             # Use fixed branch name
             branch_name = "drs-workflow-add"
@@ -277,7 +305,7 @@ class PRCreator:
                 branch_name += f"-{branch_name_suffix}"
 
             # Ensure clean branch (delete/recreate)
-            if not self._ensure_clean_branch(repo, branch_name, default_branch):
+            if not self._ensure_clean_branch(repo, branch_name, base_branch):
                 return PRCreationResult(
                     success=False,
                     action="error",
@@ -298,7 +326,7 @@ class PRCreator:
             # Create PR (with retry)
             def _create_pull_request():
                 return repo.create_pull(
-                    title=pr_title, body=pr_body, head=branch_name, base=default_branch
+                    title=pr_title, body=pr_body, head=branch_name, base=base_branch
                 )
 
             pr = retry_github_operation(_create_pull_request)
@@ -325,11 +353,12 @@ class PRCreator:
         pr_title: str,
         pr_body: str,
         branch_name_suffix: str,
+        target_branch: str | None = None,
     ) -> PRCreationResult:
         """Update existing workflow file and create PR."""
 
         try:
-            default_branch = repo.default_branch
+            base_branch = target_branch or repo.default_branch
 
             # Use fixed branch name for updates
             branch_name = "drs-workflow-update"
@@ -337,7 +366,7 @@ class PRCreator:
                 branch_name += f"-{branch_name_suffix}"
 
             # Ensure clean branch (delete/recreate)
-            if not self._ensure_clean_branch(repo, branch_name, default_branch):
+            if not self._ensure_clean_branch(repo, branch_name, base_branch):
                 return PRCreationResult(
                     success=False,
                     action="error",
@@ -359,7 +388,7 @@ class PRCreator:
             # Create PR (with retry)
             def _create_pull_request():
                 return repo.create_pull(
-                    title=pr_title, body=pr_body, head=branch_name, base=default_branch
+                    title=pr_title, body=pr_body, head=branch_name, base=base_branch
                 )
 
             pr = retry_github_operation(_create_pull_request)

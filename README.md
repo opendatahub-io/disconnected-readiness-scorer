@@ -278,6 +278,18 @@ To onboard a component through the PR automation, add its `org/repo` to
 currently run manually and defaults to a dry run; registration alone does not
 create a PR in the component repository.
 
+For a component developed on a non-default branch, use `target-branch`:
+
+```yaml
+- repo: opendatahub-io/ai-metering-service
+  target-branch: v2
+```
+
+The automation checks for an existing workflow on that branch, creates its
+workflow PR from and against that branch, and configures the new workflow to
+run on pull requests targeting it. Without `target-branch`, the repository's
+default branch and the template's default pull request branches are used.
+
 ### GitHub Actions (recommended)
 
 Use the reusable workflow for consistent integration across repositories:
