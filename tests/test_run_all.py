@@ -8,11 +8,14 @@ dispatch -- see RHOAIENG-79773.
 """
 
 import io
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from main import _run
+from run_all import _parse_repos_fallback, clone_repo, load_repos
 
 
 def _run_all_style_args(repo_root, config_path):
@@ -44,3 +47,43 @@ class TestRunAllConfigFailHard:
                 operator_arch_data=None,
                 log_stream=io.StringIO(),
             )
+
+
+def test_metering_mapping_is_included_on_v2():
+    config_path = Path(__file__).resolve().parents[1] / ".github/config/repositories.yaml"
+    repos = load_repos(config_path)
+
+    metering = next(repo for repo in repos if repo["repo"] == "ai-metering-service")
+    assert metering == {
+        "org": "opendatahub-io",
+        "repo": "ai-metering-service",
+        "target_branch": "v2",
+    }
+
+
+def test_fallback_parser_preserves_target_branch_mapping():
+    text = "included_repositories:\n  - org/plain\n  - repo: org/metering\n    target-branch: v2\n"
+    assert _parse_repos_fallback(text) == {
+        "included_repositories": ["org/plain", {"repo": "org/metering", "target-branch": "v2"}]
+    }
+
+
+def test_clone_repo_checks_out_configured_branch(monkeypatch, tmp_path):
+    run = Mock(return_value=SimpleNamespace(returncode=0, stderr=""))
+    monkeypatch.setattr("run_all.subprocess.run", run)
+
+    ok, error = clone_repo("org", "metering", tmp_path / "metering", "v2")
+
+    assert (ok, error) == (True, "")
+    assert run.call_args.args[0] == [
+        "git",
+        "clone",
+        "--depth",
+        "1",
+        "--single-branch",
+        "--no-tags",
+        "--branch",
+        "v2",
+        "https://github.com/org/metering.git",
+        str(tmp_path / "metering"),
+    ]

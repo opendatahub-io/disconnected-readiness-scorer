@@ -46,11 +46,18 @@ def load_repos(config_path):
     entries = data.get("included_repositories") or []
     repos = []
     for entry in entries:
-        if "/" not in entry:
+        repo_name = entry.get("repo") if isinstance(entry, dict) else entry
+        if not isinstance(repo_name, str) or "/" not in repo_name:
             print(f"WARNING: skipping invalid entry '{entry}' (expected org/repo)", file=sys.stderr)
             continue
-        org, repo = entry.split("/", 1)
-        repos.append({"org": org, "repo": repo})
+        org, repo = repo_name.split("/", 1)
+        repos.append(
+            {
+                "org": org,
+                "repo": repo,
+                "target_branch": entry.get("target-branch") if isinstance(entry, dict) else None,
+            }
+        )
     return repos
 
 
@@ -58,6 +65,7 @@ def _parse_repos_fallback(text):
     """Minimal YAML parser for included_repositories list — no PyYAML needed."""
     entries = []
     in_list = False
+    current = None
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
@@ -66,13 +74,22 @@ def _parse_repos_fallback(text):
             in_list = True
             continue
         if in_list and stripped.startswith("- "):
-            entries.append(stripped[2:].strip().strip('"').strip("'"))
+            value = stripped[2:].strip()
+            if value.startswith("repo:"):
+                current = {"repo": value[5:].strip().strip('"').strip("'")}
+                entries.append(current)
+            else:
+                current = None
+                entries.append(value.strip('"').strip("'"))
+        elif in_list and current is not None and ":" in stripped:
+            key, value = stripped.split(":", 1)
+            current[key] = value.strip().strip('"').strip("'")
         elif in_list and not stripped.startswith("- "):
             break
     return {"included_repositories": entries}
 
 
-def clone_repo(org, repo, dest):
+def clone_repo(org, repo, dest, branch=None):
     url = f"{GITHUB_URL}/{org}/{repo}.git"
     cmd = [
         "git",
@@ -81,9 +98,10 @@ def clone_repo(org, repo, dest):
         "1",
         "--single-branch",
         "--no-tags",
-        url,
-        str(dest),
     ]
+    if branch:
+        cmd.extend(["--branch", branch])
+    cmd.extend([url, str(dest)])
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         return False, f"git clone failed: {result.stderr.strip()}"
@@ -317,7 +335,7 @@ def main(argv=None):
             if repo_dir.exists():
                 shutil.rmtree(repo_dir)
             t0 = time.monotonic()
-            ok, clone_err = clone_repo(org, repo, repo_dir)
+            ok, clone_err = clone_repo(org, repo, repo_dir, entry["target_branch"])
             if not ok:
                 print(
                     f"  [{i}/{total}] {org}/{repo} — SKIP (clone failed: {clone_err})",

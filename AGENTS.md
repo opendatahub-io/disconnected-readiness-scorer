@@ -136,6 +136,8 @@ When modifying a function, verify it has test coverage before declaring the chan
   A `target-branch` entry selects the branch used for workflow detection,
   generated PR base and source commit, and the workflow's pull request trigger.
   It is automation metadata, not a reusable workflow `with` input.
+  The batch runner `run_all.py` also reads mapping entries and clones their
+  `target-branch` for the hourly readiness summary.
 - The `image_manifest_complete` rule detects the image management pattern (env var vs static CSV) automatically rather than requiring config. Threshold: 5+ `RELATED_IMAGE_*` occurrences in Go source → env var pattern.
 - `operator_manifest.py` shells out to `git clone --depth 1` (list form, no shell) to fetch the operator source. When no `--operator-path` is given, the orchestrator uses `tempfile.TemporaryDirectory()` for automatic cleanup. The repo URL is hardcoded to the upstream operator; it is never user-supplied.
 - Optional `yaml` import: rules that parse YAML skip their checks if PyYAML is not installed.

@@ -289,6 +289,9 @@ The automation checks for an existing workflow on that branch, creates its
 workflow PR from and against that branch, and configures the new workflow to
 run on pull requests targeting it. Without `target-branch`, the repository's
 default branch and the template's default pull request branches are used.
+The hourly readiness summary also reads this configuration and scans `v2`
+for AI Metering Service. Repositories without `target-branch` are scanned on
+their default branch.
 
 ### GitHub Actions (recommended)
 
