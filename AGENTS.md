@@ -16,6 +16,7 @@ pre-commit install           # install git hooks (runs ruff on commit)
 ```
 
 Runtime deps: `pyyaml` (required). Optional: `jinja2` (for Jinja2-based report rendering, falls back to built-in renderer).
+The `dev` extra includes `PyGithub` and `ruamel.yaml` for PR automation tests.
 
 ## Testing
 

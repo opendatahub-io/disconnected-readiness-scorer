@@ -481,6 +481,8 @@ pre-commit install
 
 **Optional:** `jinja2` (report rendering degrades gracefully without it, installed with `--extra report` or `--extra dev`).
 
+The `dev` extra also installs `PyGithub` and `ruamel.yaml` for PR automation tests.
+
 ### Running tests
 
 ```bash
