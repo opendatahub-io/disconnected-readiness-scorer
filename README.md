@@ -273,6 +273,26 @@ During a normal scan, the report also includes an **Unused Exceptions** section 
 
 The primary use case for this tool is running it against Pull Requests in RHOAI component repositories, catching disconnected-breaking changes **before they merge** rather than weeks later during manual testing.
 
+To onboard a component through the PR automation, add its `org/repo` to
+`.github/config/repositories.yaml`. The `create-drs-prs.yml` workflow is
+currently run manually and defaults to a dry run; registration alone does not
+create a PR in the component repository.
+
+For a component developed on a non-default branch, use `target-branch`:
+
+```yaml
+- repo: opendatahub-io/ai-metering-service
+  target-branch: v2
+```
+
+The automation checks for an existing workflow on that branch, creates its
+workflow PR from and against that branch, and configures the new workflow to
+run on pull requests targeting it. Without `target-branch`, the repository's
+default branch and the template's default pull request branches are used.
+The hourly readiness summary also reads this configuration and scans `v2`
+for AI Metering Service. Repositories without `target-branch` are scanned on
+their default branch.
+
 ### GitHub Actions (recommended)
 
 Use the reusable workflow for consistent integration across repositories:
@@ -460,6 +480,8 @@ pre-commit install
 **Required:** `pyyaml`, `arch-analyzer` (for production scope detection, overlay classification, and operator analysis).
 
 **Optional:** `jinja2` (report rendering degrades gracefully without it, installed with `--extra report` or `--extra dev`).
+
+The `dev` extra also installs `PyGithub` and `ruamel.yaml` for PR automation tests.
 
 ### Running tests
 

@@ -27,12 +27,12 @@ WORKFLOW_EXTENSIONS = (".yml", ".yaml")
 DEFAULT_WORKFLOW_PATH = f"{WORKFLOW_BASE_PATH}.yml"
 
 
-def detect_workflow_path(repo) -> tuple[str | None, object | None]:
+def detect_workflow_path(repo, ref: str | None = None) -> tuple[str | None, object | None]:
     """Try both .yml and .yaml extensions, return (path, file_object) or (None, None)."""
     for ext in WORKFLOW_EXTENSIONS:
         path = f"{WORKFLOW_BASE_PATH}{ext}"
         try:
-            file_obj = repo.get_contents(path)
+            file_obj = repo.get_contents(path, ref=ref) if ref else repo.get_contents(path)
             return path, file_obj
         except UnknownObjectException:
             continue
@@ -58,9 +58,9 @@ class UpdateResult:
 class WorkflowDetector:
     """Handles workflow detection and repository processing decisions."""
 
-    def has_disconnected_workflow(self, repo) -> tuple[bool, str]:
+    def has_disconnected_workflow(self, repo, target_branch: str | None = None) -> tuple[bool, str]:
         """Check if repository already has disconnected readiness workflow or pending PR."""
-        path, _ = detect_workflow_path(repo)
+        path, _ = detect_workflow_path(repo, ref=target_branch)
         if path:
             return True, "Workflow file exists"
 
@@ -79,8 +79,11 @@ class WorkflowDetector:
                     )
 
                 open_prs = retry_github_operation(_get_branch_prs)
-                if open_prs:
-                    pr = open_prs[0]
+                matching_prs = [
+                    pr for pr in open_prs if not target_branch or pr.base.ref == target_branch
+                ]
+                if matching_prs:
+                    pr = matching_prs[0]
                     return True, f"Open PR already exists: #{pr.number} - {pr.title}"
             except UnknownObjectException:
                 continue  # Branch doesn't exist, try next one
@@ -91,10 +94,10 @@ class WorkflowDetector:
 
         return False, "No workflow found"
 
-    def should_process_repository(self, repo) -> tuple[bool, str]:
+    def should_process_repository(self, repo, target_branch: str | None = None) -> tuple[bool, str]:
         """Determine if repository should be processed."""
         # Check if already has workflow
-        has_workflow, workflow_reason = self.has_disconnected_workflow(repo)
+        has_workflow, workflow_reason = self.has_disconnected_workflow(repo, target_branch)
         if has_workflow:
             return False, f"{ALREADY_HAS_WORKFLOW}: {workflow_reason}"
 
@@ -111,22 +114,26 @@ class TemplateRenderer:
     def __init__(self, config: AutomationConfig):
         self.config = config
 
-    def render_workflow_template(self, repo_overrides: dict | None = None) -> str:
-        """Render workflow template, applying per-repo overrides to 'with' params."""
+    def render_workflow_template(
+        self, repo_overrides: dict | None = None, target_branch: str | None = None
+    ) -> str:
+        """Render workflow template with per-repo inputs and optional PR target branch."""
         template_path = self.config.get_workflow_template_path()
 
         with open(template_path) as f:
             content = f.read()
 
-        if not repo_overrides:
+        if not repo_overrides and not target_branch:
             return content
 
         yaml = YAML()
         yaml.preserve_quotes = True
         yaml.width = 4096
         data = yaml.load(content)
+        if target_branch:
+            data["on"]["pull_request"]["branches"] = [target_branch]
         with_section = data["jobs"]["check"].get("with", {})
-        for param_name, value in repo_overrides.items():
+        for param_name, value in (repo_overrides or {}).items():
             with_section[param_name] = value
         data["jobs"]["check"]["with"] = with_section
 
@@ -219,6 +226,7 @@ class SimpleWorkflowManager:
         template_content: str,
         trigger_reason: str | None = None,
         repo_overrides: dict | None = None,
+        target_branch: str | None = None,
     ) -> tuple[str, UpdateResult]:
         """
         Update workflow safely with simple rules:
@@ -236,6 +244,14 @@ class SimpleWorkflowManager:
             template = yaml.load(template_content)
 
             result = UpdateResult()
+            if target_branch:
+                current_branches = existing.get("on", {}).get("pull_request", {}).get("branches")
+                if current_branches != [target_branch]:
+                    existing.setdefault("on", {}).setdefault("pull_request", {})["branches"] = [
+                        target_branch
+                    ]
+                    result.structure_updated = True
+                    result.needs_update = True
 
             current_uses = existing["jobs"]["check"].get("uses", "")
             template_uses = template["jobs"]["check"]["uses"]

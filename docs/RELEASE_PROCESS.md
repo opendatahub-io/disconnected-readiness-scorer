@@ -160,8 +160,11 @@ echo "Alert: v1 rolled back to v1.2.2 due to critical issue in v1.2.3" > ALERT.m
 Consumer repositories are **automatically onboarded** via the `create-drs-prs.yml` workflow:
 
 **Automated PR creation** - Workflow creates PRs in target repositories  
-**Template propagation** - Changes to `.github/templates/workflow.yml` trigger updates  
-**Weekly scans** - Discovers new repositories that need onboarding  
+**Template propagation** - The push trigger for `.github/templates/workflow.yml`
+is currently commented out; dispatch the workflow to propagate updates.
+**Manual scans currently** - The weekly schedule is commented out in
+`create-drs-prs.yml`; a maintainer must dispatch the workflow to discover
+newly registered repositories.
 **Safe process** - All changes go through normal PR review
 
 

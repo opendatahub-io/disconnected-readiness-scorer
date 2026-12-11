@@ -101,7 +101,7 @@ class DRSAutomation:
                 print("Continuing anyway, but processing may be throttled...")
 
         # Initialize classifier and counters
-        classifier = RepositoryClassifier(inclusions, self.workflow_detector)
+        classifier = RepositoryClassifier(inclusions, self.workflow_detector, repo_configs)
         total_orgs_processed = 0
         total_repos = 0
         success_count = 0
@@ -187,6 +187,7 @@ class DRSAutomation:
                             print(f"  Processing {repo.full_name}...")
 
                             # Use enhanced PR creation function
+                            repo_config = repo_configs.get(repo.full_name, {})
                             result = self.pr_creator.create_disconnected_readiness_pr(
                                 repo,
                                 branch_name_suffix=f"-{trigger_reason}"
@@ -194,7 +195,12 @@ class DRSAutomation:
                                 else "",
                                 dry_run=dry_run,
                                 trigger_reason=trigger_reason,
-                                repo_overrides=repo_configs.get(repo.full_name),
+                                repo_overrides={
+                                    key: value
+                                    for key, value in repo_config.items()
+                                    if key != "target-branch"
+                                },
+                                target_branch=repo_config.get("target-branch"),
                             )
 
                             if result.action == "skipped":
