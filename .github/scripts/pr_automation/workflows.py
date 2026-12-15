@@ -9,6 +9,7 @@ and workflow management.
 import io
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from github import GithubException, UnknownObjectException
@@ -27,12 +28,22 @@ WORKFLOW_EXTENSIONS = (".yml", ".yaml")
 DEFAULT_WORKFLOW_PATH = f"{WORKFLOW_BASE_PATH}.yml"
 
 
-def detect_workflow_path(repo) -> tuple[str | None, object | None]:
+def automation_branch_name(
+    base_name: str, target_branch: str | None = None, branch_name_suffix: str = ""
+) -> str:
+    """Keep automation branches for different PR targets independent."""
+    branch_name = f"{base_name}-{target_branch}" if target_branch else base_name
+    if branch_name_suffix:
+        branch_name += f"-{branch_name_suffix}"
+    return branch_name
+
+
+def detect_workflow_path(repo, ref: str | None = None) -> tuple[str | None, object | None]:
     """Try both .yml and .yaml extensions, return (path, file_object) or (None, None)."""
     for ext in WORKFLOW_EXTENSIONS:
         path = f"{WORKFLOW_BASE_PATH}{ext}"
         try:
-            file_obj = repo.get_contents(path)
+            file_obj = repo.get_contents(path, ref=ref) if ref else repo.get_contents(path)
             return path, file_obj
         except UnknownObjectException:
             continue
@@ -58,43 +69,50 @@ class UpdateResult:
 class WorkflowDetector:
     """Handles workflow detection and repository processing decisions."""
 
-    def has_disconnected_workflow(self, repo) -> tuple[bool, str]:
+    def has_disconnected_workflow(self, repo, target_branch: str | None = None) -> tuple[bool, str]:
         """Check if repository already has disconnected readiness workflow or pending PR."""
-        path, _ = detect_workflow_path(repo)
+        path, _ = detect_workflow_path(repo, ref=target_branch)
         if path:
             return True, "Workflow file exists"
 
-        # Check for specific fixed branch names instead of patterns
-        fixed_branches = ["drs-workflow-add", "drs-workflow-update", "drs-template-update"]
+        # Include legacy heads so an existing PR targeting this branch is still detected.
+        base_names = ["drs-workflow-add", "drs-workflow-update", "drs-template-update"]
+        suffixes = ["", "-scheduled", "-template_change"]
+        fixed_branches = {
+            automation_branch_name(base, target_branch, suffix)
+            for base in base_names
+            for suffix in suffixes
+        }
+        if target_branch:
+            fixed_branches.update(
+                automation_branch_name(base, None, suffix)
+                for base in base_names
+                for suffix in suffixes
+            )
 
-        for branch_name in fixed_branches:
-            try:
-                # Check if our branch exists
-                repo.get_git_ref(f"heads/{branch_name}")
-
-                # If branch exists, check if there's an open PR from it
-                def _get_branch_prs(branch_name=branch_name):
-                    return list(
-                        repo.get_pulls(state="open", head=f"{repo.owner.login}:{branch_name}")
-                    )
-
-                open_prs = retry_github_operation(_get_branch_prs)
-                if open_prs:
-                    pr = open_prs[0]
+        try:
+            base_branch = target_branch or repo.default_branch
+            open_prs = retry_github_operation(
+                lambda: list(repo.get_pulls(state="open", base=base_branch))
+            )
+            for pr in open_prs:
+                head_repo = getattr(pr.head, "repo", None)
+                if (
+                    pr.base.ref == base_branch
+                    and pr.head.ref in fixed_branches
+                    and head_repo is not None
+                    and head_repo.full_name == repo.full_name
+                ):
                     return True, f"Open PR already exists: #{pr.number} - {pr.title}"
-            except UnknownObjectException:
-                continue  # Branch doesn't exist, try next one
-            except GithubException as e:
-                # API error (permission, rate limit, etc.) - log and continue
-                print(f"    Warning: Error checking branch '{branch_name}': {e}")
-                continue
+        except GithubException as e:
+            print(f"    Warning: Error checking pending workflow PRs: {e}")
 
         return False, "No workflow found"
 
-    def should_process_repository(self, repo) -> tuple[bool, str]:
+    def should_process_repository(self, repo, target_branch: str | None = None) -> tuple[bool, str]:
         """Determine if repository should be processed."""
         # Check if already has workflow
-        has_workflow, workflow_reason = self.has_disconnected_workflow(repo)
+        has_workflow, workflow_reason = self.has_disconnected_workflow(repo, target_branch)
         if has_workflow:
             return False, f"{ALREADY_HAS_WORKFLOW}: {workflow_reason}"
 
@@ -111,22 +129,26 @@ class TemplateRenderer:
     def __init__(self, config: AutomationConfig):
         self.config = config
 
-    def render_workflow_template(self, repo_overrides: dict | None = None) -> str:
-        """Render workflow template, applying per-repo overrides to 'with' params."""
+    def render_workflow_template(
+        self, repo_overrides: dict | None = None, target_branch: str | None = None
+    ) -> str:
+        """Render workflow template with per-repo inputs and optional PR target branch."""
         template_path = self.config.get_workflow_template_path()
 
         with open(template_path) as f:
             content = f.read()
 
-        if not repo_overrides:
+        if not repo_overrides and not target_branch:
             return content
 
         yaml = YAML()
         yaml.preserve_quotes = True
         yaml.width = 4096
         data = yaml.load(content)
+        if target_branch:
+            data["on"]["pull_request"]["branches"] = [target_branch]
         with_section = data["jobs"]["check"].get("with", {})
-        for param_name, value in repo_overrides.items():
+        for param_name, value in (repo_overrides or {}).items():
             with_section[param_name] = value
         data["jobs"]["check"]["with"] = with_section
 
@@ -219,6 +241,7 @@ class SimpleWorkflowManager:
         template_content: str,
         trigger_reason: str | None = None,
         repo_overrides: dict | None = None,
+        target_branch: str | None = None,
     ) -> tuple[str, UpdateResult]:
         """
         Update workflow safely with simple rules:
@@ -236,6 +259,35 @@ class SimpleWorkflowManager:
             template = yaml.load(template_content)
 
             result = UpdateResult()
+            if target_branch:
+                triggers = existing.get("on")
+                if isinstance(triggers, str):
+                    triggers = {triggers: None}
+                    existing["on"] = triggers
+                elif isinstance(triggers, list):
+                    triggers = dict.fromkeys(triggers)
+                    existing["on"] = triggers
+                elif triggers is None:
+                    triggers = {}
+                    existing["on"] = triggers
+                elif not isinstance(triggers, Mapping):
+                    raise ValueError("Workflow 'on' must be an event, list, or mapping")
+
+                pull_request = triggers.get("pull_request")
+                if pull_request is None:
+                    pull_request = {}
+                    triggers["pull_request"] = pull_request
+                elif not isinstance(pull_request, Mapping):
+                    raise ValueError("Workflow pull_request trigger must be a mapping or null")
+
+                if (
+                    pull_request.get("branches") != [target_branch]
+                    or "branches-ignore" in pull_request
+                ):
+                    pull_request.pop("branches-ignore", None)
+                    pull_request["branches"] = [target_branch]
+                    result.structure_updated = True
+                    result.needs_update = True
 
             current_uses = existing["jobs"]["check"].get("uses", "")
             template_uses = template["jobs"]["check"]["uses"]

@@ -52,7 +52,7 @@ class AutomationConfig:
             return set()
 
     def load_repo_configs(self) -> dict[str, dict]:
-        """Load per-repo workflow config (e.g. operator-path) from repositories.yaml.
+        """Load per-repo config (e.g. operator-path and target-branch).
 
         Returns a dict mapping repo full names to their config overrides.
         Plain string entries get empty config.

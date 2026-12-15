@@ -74,10 +74,10 @@ If any step failed, check the GitHub Actions logs for the "Create Release" workf
 
 1. **Update documentation** if breaking changes occurred (particularly for major versions)
 2. **Monitor for issues** in the first 24-48 hours after release  
-3. **Template propagation**: Major version template updates automatically trigger PR automation:
+3. **Template propagation**: When the template-change trigger is enabled, major version template updates trigger PR automation:
    - Floating tag users (`@v1`) get PRs to upgrade to `@v2` 
    - Pinned users (`@v1.x.x`) get PRs to upgrade to `@v2.0.0`
-   - Use manual override (`gh workflow run create-drs-prs.yml -f trigger_reason=manual`) for critical updates that need immediate attention
+   - For critical updates to existing workflows, prepare targeted PRs; manual registration scans skip repositories that already have the workflow
 4. **Note**: Consumers using floating tags (`@v1`, `@v2`, etc.) will automatically receive all patch and minor updates within their major version (including bug fixes, security patches, and new features)
 
 ## Emergency Procedures and Rollback Scenarios
@@ -160,8 +160,13 @@ echo "Alert: v1 rolled back to v1.2.2 due to critical issue in v1.2.3" > ALERT.m
 Consumer repositories are **automatically onboarded** via the `create-drs-prs.yml` workflow:
 
 **Automated PR creation** - Workflow creates PRs in target repositories  
-**Template propagation** - Changes to `.github/templates/workflow.yml` trigger updates  
-**Weekly scans** - Discovers new repositories that need onboarding  
+**Template propagation** - The push trigger for `.github/templates/workflow.yml`
+is currently commented out. Manual dispatch does not update repositories that
+already have the workflow.
+**Manual scans currently** - The weekly schedule is commented out in
+`create-drs-prs.yml`; a maintainer must dispatch the workflow to discover
+newly registered repositories. Set `force_full_scan` to `true` for both the
+dry run and the live run.
 **Safe process** - All changes go through normal PR review
 
 
@@ -179,18 +184,17 @@ Consumer repositories are **automatically onboarded** via the `create-drs-prs.ym
 **Explicit opt-in** - You chose manual control, so you get PRs  
 **Detailed change descriptions** - Clear information about what's new  
 
-### Manual Override Capability
+### Manual Registration Scans
 
-**For critical updates or emergency situations:**
+To scan newly registered repositories, first review the dry run, then create PRs:
+
 ```bash
-# Force update PRs regardless of version pattern
-gh workflow run create-drs-prs.yml -f trigger_reason=manual
+gh workflow run create-drs-prs.yml -f force_full_scan=true -f dry_run=true
+gh workflow run create-drs-prs.yml -f force_full_scan=true -f dry_run=false
 ```
 
-**When manual override is used:**
-- Creates PRs for ALL repositories regardless of floating/pinned status
-- Useful for critical security patches or breaking rule changes  
-- Requires explicit operator decision
+Manual scans skip repositories that already have the workflow. Template updates
+need the separate `template_change` path, whose push trigger is currently disabled.
 
 ### Alternative Security Approaches
 

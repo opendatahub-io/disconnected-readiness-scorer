@@ -32,9 +32,15 @@ class RepositoryClassification:
 class RepositoryClassifier:
     """Classifies repositories for processing operations."""
 
-    def __init__(self, inclusions: set[str], workflow_detector: WorkflowDetector):
+    def __init__(
+        self,
+        inclusions: set[str],
+        workflow_detector: WorkflowDetector,
+        repo_configs: dict[str, dict] | None = None,
+    ):
         self.inclusions = inclusions
         self.workflow_detector = workflow_detector
+        self.repo_configs = repo_configs or {}
         self.categories = {
             READY_FOR_WORKFLOW: "Ready for Processing",
             ALREADY_HAS_WORKFLOW: "Already Has Workflow",
@@ -71,7 +77,10 @@ class RepositoryClassifier:
                 )
 
             # Use workflow detector's decision logic
-            should_process, reason = self.workflow_detector.should_process_repository(repo)
+            target_branch = self.repo_configs.get(repo.full_name, {}).get("target-branch")
+            should_process, reason = self.workflow_detector.should_process_repository(
+                repo, target_branch=target_branch
+            )
 
             # Override for template changes: repositories with existing workflows should be processed
             if trigger_reason == "template_change" and reason.startswith(ALREADY_HAS_WORKFLOW):
