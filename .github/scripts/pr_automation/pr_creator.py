@@ -17,6 +17,7 @@ from .workflows import (
     SimpleWorkflowManager,
     TemplateRenderer,
     UpdateResult,
+    automation_branch_name,
     detect_workflow_path,
 )
 
@@ -299,10 +300,9 @@ class PRCreator:
         try:
             base_branch = target_branch or repo.default_branch
 
-            # Use fixed branch name
-            branch_name = "drs-workflow-add"
-            if branch_name_suffix:
-                branch_name += f"-{branch_name_suffix}"
+            branch_name = automation_branch_name(
+                "drs-workflow-add", target_branch, branch_name_suffix
+            )
 
             # Ensure clean branch (delete/recreate)
             if not self._ensure_clean_branch(repo, branch_name, base_branch):
@@ -360,10 +360,9 @@ class PRCreator:
         try:
             base_branch = target_branch or repo.default_branch
 
-            # Use fixed branch name for updates
-            branch_name = "drs-workflow-update"
-            if branch_name_suffix:
-                branch_name += f"-{branch_name_suffix}"
+            branch_name = automation_branch_name(
+                "drs-workflow-update", target_branch, branch_name_suffix
+            )
 
             # Ensure clean branch (delete/recreate)
             if not self._ensure_clean_branch(repo, branch_name, base_branch):

@@ -277,6 +277,9 @@ To onboard a component through the PR automation, add its `org/repo` to
 `.github/config/repositories.yaml`. The `create-drs-prs.yml` workflow is
 currently run manually and defaults to a dry run; registration alone does not
 create a PR in the component repository.
+Run it with `force_full_scan=true` for both the dry run and the live run so a
+new allowlist entry is checked even when the organization repository count is
+unchanged. Manual dispatch skips repositories that already have the workflow.
 
 For a component developed on a non-default branch, use `target-branch`:
 
@@ -287,7 +290,9 @@ For a component developed on a non-default branch, use `target-branch`:
 
 The automation checks for an existing workflow on that branch, creates its
 workflow PR from and against that branch, and configures the new workflow to
-run on pull requests targeting it. Without `target-branch`, the repository's
+run on pull requests targeting it. Automation PR heads are distinct for each
+target branch, so a scan of `v2` cannot reset an open PR against `main`.
+Without `target-branch`, the repository's
 default branch and the template's default pull request branches are used.
 The hourly readiness summary also reads this configuration and scans `v2`
 for AI Metering Service. Repositories without `target-branch` are scanned on

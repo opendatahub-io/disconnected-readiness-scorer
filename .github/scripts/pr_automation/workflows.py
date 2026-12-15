@@ -9,6 +9,7 @@ and workflow management.
 import io
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from github import GithubException, UnknownObjectException
@@ -25,6 +26,16 @@ from .utils import (
 WORKFLOW_BASE_PATH = ".github/workflows/disconnected-readiness"
 WORKFLOW_EXTENSIONS = (".yml", ".yaml")
 DEFAULT_WORKFLOW_PATH = f"{WORKFLOW_BASE_PATH}.yml"
+
+
+def automation_branch_name(
+    base_name: str, target_branch: str | None = None, branch_name_suffix: str = ""
+) -> str:
+    """Keep automation branches for different PR targets independent."""
+    branch_name = f"{base_name}-{target_branch}" if target_branch else base_name
+    if branch_name_suffix:
+        branch_name += f"-{branch_name_suffix}"
+    return branch_name
 
 
 def detect_workflow_path(repo, ref: str | None = None) -> tuple[str | None, object | None]:
@@ -64,33 +75,37 @@ class WorkflowDetector:
         if path:
             return True, "Workflow file exists"
 
-        # Check for specific fixed branch names instead of patterns
-        fixed_branches = ["drs-workflow-add", "drs-workflow-update", "drs-template-update"]
+        # Include legacy heads so an existing PR targeting this branch is still detected.
+        base_names = ["drs-workflow-add", "drs-workflow-update", "drs-template-update"]
+        suffixes = ["", "-scheduled", "-template_change"]
+        fixed_branches = {
+            automation_branch_name(base, target_branch, suffix)
+            for base in base_names
+            for suffix in suffixes
+        }
+        if target_branch:
+            fixed_branches.update(
+                automation_branch_name(base, None, suffix)
+                for base in base_names
+                for suffix in suffixes
+            )
 
-        for branch_name in fixed_branches:
-            try:
-                # Check if our branch exists
-                repo.get_git_ref(f"heads/{branch_name}")
-
-                # If branch exists, check if there's an open PR from it
-                def _get_branch_prs(branch_name=branch_name):
-                    return list(
-                        repo.get_pulls(state="open", head=f"{repo.owner.login}:{branch_name}")
-                    )
-
-                open_prs = retry_github_operation(_get_branch_prs)
-                matching_prs = [
-                    pr for pr in open_prs if not target_branch or pr.base.ref == target_branch
-                ]
-                if matching_prs:
-                    pr = matching_prs[0]
+        try:
+            base_branch = target_branch or repo.default_branch
+            open_prs = retry_github_operation(
+                lambda: list(repo.get_pulls(state="open", base=base_branch))
+            )
+            for pr in open_prs:
+                head_repo = getattr(pr.head, "repo", None)
+                if (
+                    pr.base.ref == base_branch
+                    and pr.head.ref in fixed_branches
+                    and head_repo is not None
+                    and head_repo.full_name == repo.full_name
+                ):
                     return True, f"Open PR already exists: #{pr.number} - {pr.title}"
-            except UnknownObjectException:
-                continue  # Branch doesn't exist, try next one
-            except GithubException as e:
-                # API error (permission, rate limit, etc.) - log and continue
-                print(f"    Warning: Error checking branch '{branch_name}': {e}")
-                continue
+        except GithubException as e:
+            print(f"    Warning: Error checking pending workflow PRs: {e}")
 
         return False, "No workflow found"
 
@@ -245,11 +260,32 @@ class SimpleWorkflowManager:
 
             result = UpdateResult()
             if target_branch:
-                current_branches = existing.get("on", {}).get("pull_request", {}).get("branches")
-                if current_branches != [target_branch]:
-                    existing.setdefault("on", {}).setdefault("pull_request", {})["branches"] = [
-                        target_branch
-                    ]
+                triggers = existing.get("on")
+                if isinstance(triggers, str):
+                    triggers = {triggers: None}
+                    existing["on"] = triggers
+                elif isinstance(triggers, list):
+                    triggers = dict.fromkeys(triggers)
+                    existing["on"] = triggers
+                elif triggers is None:
+                    triggers = {}
+                    existing["on"] = triggers
+                elif not isinstance(triggers, Mapping):
+                    raise ValueError("Workflow 'on' must be an event, list, or mapping")
+
+                pull_request = triggers.get("pull_request")
+                if pull_request is None:
+                    pull_request = {}
+                    triggers["pull_request"] = pull_request
+                elif not isinstance(pull_request, Mapping):
+                    raise ValueError("Workflow pull_request trigger must be a mapping or null")
+
+                if (
+                    pull_request.get("branches") != [target_branch]
+                    or "branches-ignore" in pull_request
+                ):
+                    pull_request.pop("branches-ignore", None)
+                    pull_request["branches"] = [target_branch]
                     result.structure_updated = True
                     result.needs_update = True
 

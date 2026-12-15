@@ -136,6 +136,9 @@ When modifying a function, verify it has test coverage before declaring the chan
   to a dry run; adding a repository does not immediately create its workflow PR.
   A `target-branch` entry selects the branch used for workflow detection,
   generated PR base and source commit, and the workflow's pull request trigger.
+  Automation PR heads include the target branch so scans for different branches
+  cannot reset one another's open PRs. Existing workflow updates normalize
+  GitHub Actions trigger shorthand before applying the branch filter.
   It is automation metadata, not a reusable workflow `with` input.
   The batch runner `run_all.py` also reads mapping entries and clones their
   `target-branch` for the hourly readiness summary.
