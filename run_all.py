@@ -108,6 +108,18 @@ def clone_repo(org, repo, dest, branch=None):
     return True, ""
 
 
+def cached_repo_matches_branch(repo_dir, target_branch):
+    """Only reuse a cached checkout when it is on the configured branch."""
+    if not target_branch:
+        return True
+    result = subprocess.run(
+        ["git", "-C", str(repo_dir), "symbolic-ref", "--quiet", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0 and result.stdout.strip() == target_branch
+
+
 def clone_operator(dest):
     url = OPERATOR_REPO
     cmd = [
@@ -329,7 +341,9 @@ def main(argv=None):
     for i, entry in enumerate(repos, 1):
         org, repo = entry["org"], entry["repo"]
         repo_dir = repos_dir / repo
-        if (repo_dir / ".git").is_dir():
+        if (repo_dir / ".git").is_dir() and cached_repo_matches_branch(
+            repo_dir, entry["target_branch"]
+        ):
             print(f"  [{i}/{total}] {org}/{repo} — cached", file=sys.stderr)
         else:
             if repo_dir.exists():

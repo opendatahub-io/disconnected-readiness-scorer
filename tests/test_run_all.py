@@ -8,6 +8,7 @@ dispatch -- see RHOAIENG-79773.
 """
 
 import io
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -15,7 +16,7 @@ from unittest.mock import Mock
 import pytest
 
 from main import _run
-from run_all import _parse_repos_fallback, clone_repo, load_repos
+from run_all import _parse_repos_fallback, cached_repo_matches_branch, clone_repo, load_repos
 
 
 def _run_all_style_args(repo_root, config_path):
@@ -87,3 +88,15 @@ def test_clone_repo_checks_out_configured_branch(monkeypatch, tmp_path):
         "https://github.com/org/metering.git",
         str(tmp_path / "metering"),
     ]
+
+
+def test_cached_repo_only_matches_configured_branch(tmp_path):
+    repo_dir = tmp_path / "metering"
+    subprocess.run(["git", "init", "-b", "main", str(repo_dir)], check=True, capture_output=True)
+
+    assert cached_repo_matches_branch(repo_dir, None)
+    assert cached_repo_matches_branch(repo_dir, "main")
+    assert not cached_repo_matches_branch(repo_dir, "v2")
+
+    subprocess.run(["git", "-C", str(repo_dir), "branch", "-m", "v2"], check=True)
+    assert cached_repo_matches_branch(repo_dir, "v2")

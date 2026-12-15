@@ -296,7 +296,8 @@ Without `target-branch`, the repository's
 default branch and the template's default pull request branches are used.
 The hourly readiness summary also reads this configuration and scans `v2`
 for AI Metering Service. Repositories without `target-branch` are scanned on
-their default branch.
+their default branch. A cached checkout on another branch is replaced before
+the summary runs.
 
 ### GitHub Actions (recommended)
 
