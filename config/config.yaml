@@ -444,7 +444,8 @@ exceptions:
       - "pkg/apis/serving/v1beta1/configmap.go"
     images:
       - "kserve/kserve-mcv:latest-minimal"
-      - "registry.access.redhat.com/ubi9/ubi-minimal:latest"
+      - "registry.access.redhat.com/ubi9/ubi-minimal:latest" # remove once the update is merged on kserve main and release branch.
+      - "registry.access.redhat.com/ubi10/ubi-minimal:latest"
     reason: "Upstream KServe KernelCache default images — the upstream KernelCache feature and its default images are not shipped or deployed in ODH/RHOAI"
 
   # kserve-module operator controller image — injected by the platform operator, not params.env
