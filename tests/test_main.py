@@ -1248,6 +1248,34 @@ class TestApplyExceptions:
 
         assert results[0].findings[0].severity == expected_severity
 
+    @pytest.mark.parametrize(
+        ("path", "expected_severity"),
+        [
+            (".kube-linter.yaml", "info"),
+            (".kube-linter.yml", "info"),
+            ("tools/lint/.kube-linter.yaml", "info"),
+            ("kube-linter.yaml", "blocker"),
+            ("config/manager/manager.yaml", "blocker"),
+        ],
+    )
+    def test_kube_linter_config_is_excepted_as_linter_config(self, path, expected_severity):
+        config_path = Path(__file__).parents[1] / "config" / "config.yaml"
+        exceptions = [
+            exc
+            for exc in load_exceptions(config_path)
+            if exc.get("reason") == "Linter config — not runtime" and not exc.get("repo")
+        ]
+        assert len(exceptions) == 1
+
+        image = "quay.io/opendatahub/model-registry-operator:latest"
+        results = [
+            RuleResult("no-image-tags", False, [Finding("blocker", path, 242, image, "tagged")])
+        ]
+
+        apply_exceptions(results, exceptions, "red-hat-data-services/model-registry-operator")
+
+        assert results[0].findings[0].severity == expected_severity
+
     def test_test_yaml_file_pattern(self):
         results = [
             RuleResult(

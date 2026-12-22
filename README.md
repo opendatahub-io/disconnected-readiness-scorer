@@ -126,7 +126,7 @@ The default `config/config.yaml` exceptions include:
 - **Non-production:** `**/docs/**`, `**/examples/**`, `**/samples/**`, `**/demo/**`, `**/kind-emulator/**`
 - **OLM scorecard:** `**/config/scorecard/**`
 - **Build files:** `**/Dockerfile`, `**/*.Dockerfile`, `**/Containerfile`
-- **Lint config:** `**/semgrep.yaml`, `**/semgrep.yml`
+- **Lint config:** `**/semgrep.yaml`, `**/semgrep.yml`, `**/.semgrep.yml`, `**/.kube-linter.yaml`, `**/.kube-linter.yml`
 
 ### Custom exceptions
 
