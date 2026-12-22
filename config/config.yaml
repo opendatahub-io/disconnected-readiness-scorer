@@ -123,6 +123,8 @@ exceptions:
       - "**/semgrep.yaml"
       - "**/semgrep.yml"
       - "**/.semgrep.yml"
+      - "**/.kube-linter.yaml"
+      - "**/.kube-linter.yml"
     reason: "Linter config — not runtime"
 
   # ---------------------------------------------------------------------------
